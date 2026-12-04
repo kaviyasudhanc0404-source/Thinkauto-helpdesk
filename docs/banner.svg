@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0e0a08"/>
+      <stop offset="1" stop-color="#1b130e"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f97316"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.22" cy="0.38" r="0.55">
+      <stop offset="0" stop-color="#f97316" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#f97316" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="hex" width="56" height="97" patternUnits="userSpaceOnUse" patternTransform="scale(0.8)">
+      <path d="M28 0 L56 16 L56 48 L28 64 L0 48 L0 16 Z M28 64 L28 97" fill="none" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1.2"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#f97316"/>
+    </marker>
+  </defs>
+
+  <rect width="1280" height="420" rx="22" fill="url(#bg)"/>
+  <rect width="1280" height="420" rx="22" fill="url(#hex)"/>
+  <rect width="1280" height="420" rx="22" fill="url(#glow)"/>
+
+  <!-- Mark + wordmark -->
+  <rect x="96" y="92" width="72" height="72" rx="18" fill="url(#brand)"/>
+  <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"
+        transform="translate(112 108) scale(1.67)" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+  <text x="192" y="150" font-size="60" font-weight="700" fill="#f5ede6" letter-spacing="-1">Think<tspan fill="#f97316">Auto</tspan></text>
+
+  <text x="96" y="216" font-size="26" font-weight="600" fill="#ece2d9">The IT helpdesk that reads, sorts and routes every ticket on its own.</text>
+  <text x="96" y="252" font-size="17" fill="#a8968a">ML ticket classification  ·  workload-aware routing  ·  LLM support assistant  ·  email-to-ticket  ·  OTP-verified closure</text>
+
+  <!-- Pipeline -->
+  <g font-size="12" font-weight="700" letter-spacing="2" fill="#f97316">
+    <rect x="96"  y="296" width="245" height="76" rx="14" fill="#ffffff" fill-opacity="0.04" stroke="#f97316" stroke-opacity="0.35"/>
+    <rect x="377" y="296" width="245" height="76" rx="14" fill="#ffffff" fill-opacity="0.04" stroke="#f97316" stroke-opacity="0.35"/>
+    <rect x="658" y="296" width="245" height="76" rx="14" fill="#ffffff" fill-opacity="0.04" stroke="#f97316" stroke-opacity="0.35"/>
+    <rect x="939" y="296" width="245" height="76" rx="14" fill="url(#brand)" fill-opacity="0.16" stroke="#f97316" stroke-opacity="0.7"/>
+    <text x="116" y="324">01  EMPLOYEE WRITES</text>
+    <text x="397" y="324">02  ML CLASSIFIES</text>
+    <text x="678" y="324">03  AUTO-ROUTES</text>
+    <text x="959" y="324">04  VERIFIED CLOSE</text>
+  </g>
+  <g font-size="17" font-weight="600" fill="#f5ede6">
+    <text x="116" y="352">“WiFi drops, VPN down!”</text>
+    <text x="397" y="352">Network · High · 0.87</text>
+    <text x="678" y="352">Least-busy Network tech</text>
+    <text x="959" y="352">Employee OTP → Resolved</text>
+  </g>
+  <g stroke="#f97316" stroke-width="2" marker-end="url(#arrow)">
+    <line x1="345" y1="334" x2="371" y2="334"/>
+    <line x1="626" y1="334" x2="652" y2="334"/>
+    <line x1="907" y1="334" x2="933" y2="334"/>
+  </g>
+</svg>

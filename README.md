@@ -1,454 +1,342 @@
-# ThinkAuto — AI-Powered IT Helpdesk
+<div align="center">
 
-ThinkAuto is a smart IT support system for companies. An employee describes a problem in plain words — on the website or by email — and ThinkAuto automatically creates a ticket, works out what kind of problem it is and how urgent it is, assigns it to the right technician, and keeps everyone informed by email until the problem is solved.
+<img src="docs/banner.svg" alt="ThinkAuto: the IT helpdesk that reads, sorts and routes every ticket on its own" width="100%" />
 
----
+<br />
 
-## Contents
+**[Live demo](https://thinkauto-helpdesk.vercel.app/)** &nbsp;·&nbsp; [The AI inside](#03--the-ai-inside) &nbsp;·&nbsp; [Product tour](#04--product-tour) &nbsp;·&nbsp; [Architecture](#05--architecture) &nbsp;·&nbsp; [Engineering decisions](#06--engineering-decisions) &nbsp;·&nbsp; [Run it locally](#08--run-it-locally)
 
-1. [Why ThinkAuto](#why-thinkauto)
-2. [Features](#features)
-3. [How It Works](#how-it-works)
-4. [User Roles](#user-roles)
-5. [Architecture](#architecture)
-6. [Tech Stack](#tech-stack)
-7. [Project Structure](#project-structure)
-8. [Run Locally](#run-locally)
-9. [Environment Variables](#environment-variables)
-10. [API Reference](#api-reference)
-11. [Deployment](#deployment)
-12. [Troubleshooting](#troubleshooting)
+</div>
 
----
+<br />
 
-## Why ThinkAuto
+## 01 · Why it exists
 
-In most companies, IT support is slow because someone has to read every request, decide what it is about, and pass it to the right person. ThinkAuto removes that manual step:
+In most companies, every IT request waits for a person to read it, decide what it is, judge how urgent it is and pass it on. **ThinkAuto removes that person from the loop.** An employee describes the problem in one plain sentence, on the website or by email, and the system does the rest:
 
-| Without ThinkAuto | With ThinkAuto |
+| The manual way | With ThinkAuto |
 |---|---|
-| Employee fills a long form and picks categories | Employee just describes the problem |
-| Someone reads and sorts each ticket by hand | AI sorts it instantly |
-| Tickets pile up on one technician | Work is shared evenly across technicians |
-| Employee doesn't know what's happening | Email updates at every step |
-| Tickets get "closed" without the problem being fixed | Ticket closes only when the employee confirms with an OTP |
+| Long forms with category drop-downs | One sentence in plain English, or just an email |
+| Someone triages every ticket by hand | A trained ML model classifies it in milliseconds |
+| The same technician gets buried | Routed to the least-busy specialist in the right department |
+| "Is anyone working on this?" | Email at every step, plus live dashboards |
+| Tickets closed without the fix being checked | Closed **only** with an OTP the employee receives |
 
----
+<br />
 
-## Features
+## 02 · Life of a ticket
 
-- **Two ways to raise a ticket** — from the Employee panel, or by sending an email.
-- **AI classification** — a machine-learning model reads the issue and picks the category (Network, Hardware, Software, Access, Security, Gmail, or Others).
-- **Automatic priority** — Low, Medium, High or Critical, based on urgency words like "urgent", "down", "not working".
-- **Smart routing** — the ticket goes to a technician from the matching department who has the fewest open tickets.
-- **Email notifications** — confirmation to the employee, assignment notice to the technician, and a verification OTP when work is done.
-- **OTP-verified closing** — a technician can mark a ticket Resolved only with the OTP sent to the employee.
-- **24-hour SLA** — every ticket must be resolved and verified within 24 hours, or it is marked Unsolved.
-- **AI chatbot** — a built-in assistant (powered by Groq) on every page, even before signing in. It answers questions about ThinkAuto and IT problems only, and conversations are never stored.
-- **Role-based dashboards** — separate views for Employees, Technicians and Admins.
-- **Analytics & reports** — charts, SLA monitoring and CSV export for admins.
-- **Interactive demo** — the **Watch Demo** button on the home page walks through both ticket flows step by step.
-- **Responsive design** — works on mobile, tablet and desktop.
+This is what happens to one sentence. The category, priority and confidence are the **real output of the shipped model** for this exact text.
 
----
+```text
+ t+0s   Employee   "The office WiFi keeps disconnecting and I cannot access the VPN.
+                    This is urgent, I have a client call in 30 minutes."
+ t+0s   ML model   category = Network         confidence = 0.87
+ t+0s   Urgency    priority = High            matched "urgent", "cannot access"
+ t+0s   Router     → Network technician with the fewest open tickets
+ t+1s   Email      → employee: confirmation with ticket number TKT-000214
+                   → technician: new assignment
+  ...   Technician In Progress → fixes it → requests completion OTP
+        Email      → employee: 6-digit OTP, valid for 15 minutes
+        Technician enters the OTP shared by the employee → Resolved
+ t+24h  SLA        anything still not verified is marked Unsolved automatically
+```
 
-## How It Works
+<p align="center"><img src="docs/screenshots/raise-ticket.webp" alt="Raise Ticket page showing the AI analysis result: Network, High, Network Team" width="80%" /></p>
 
-### Option 1 — Raise a ticket from the Employee panel
+<br />
 
-1. Sign up or sign in as an **Employee**.
-2. Open **Raise Ticket**, describe the issue, and click **Submit Ticket**.
-3. ThinkAuto analyzes, routes and confirms it automatically (see below).
+## 03 · The AI inside
 
-### Option 2 — Raise a ticket by email
+ThinkAuto uses AI in five places, each built for the job it does:
 
-1. You must already have an Employee account on ThinkAuto.
-2. From the **same email address** you registered with, send an email to **freeuse1606@gmail.com**:
-   - **Subject:** must contain `ThinkAuto` — e.g. `ThinkAuto - Laptop not connecting to WiFi`
-     (the text after "ThinkAuto" becomes the ticket title)
-   - **Body:** describe the problem (at least 10 characters)
-3. ThinkAuto checks the inbox about every minute. Emails from unregistered addresses, or without "ThinkAuto" in the subject, are ignored.
+| | Capability | What it does | How it's built |
+|---|---|---|---|
+| 🧠 | **Ticket classifier** | Reads free text and predicts the category: Network, Hardware, Software, Access, Security or Gmail | scikit-learn pipeline (TF-IDF + Logistic Regression) trained on 1,000 labelled tickets, served by a separate Flask microservice that also returns a confidence score |
+| 🚨 | **Urgency detection** | Sets the priority (High, Medium or Low) from what the employee wrote | Rule layer of urgency phrases such as "server down", "ransomware" and "cannot access"; admins can raise a ticket to Critical |
+| 🎯 | **Smart routing** | Picks who should fix it | Matches the predicted category to technician departments, then picks the one with the fewest Open or In Progress tickets, falling back to any active technician |
+| 💬 | **AI support assistant** | Answers "how do I…" questions and gives first-line troubleshooting on every page, even before sign-in | Groq-hosted LLM with automatic failover to a second model, a system prompt grounded in product knowledge, scope guardrails and safe Markdown rendering |
+| ✉️ | **Email-to-ticket** | Turns an email into a fully classified, routed ticket | IMAP listener polls the inbox every 60 s and sends each valid email through the same AI pipeline as the web form |
 
-### What happens next (both options)
+### The classifier, as an API
+
+[`thinkauto_ml_services/app.py`](thinkauto_ml_services/app.py) is its own service, so the model can be retrained or swapped without touching the Node backend.
+
+```http
+POST /analyze
+{ "issue": "The office WiFi keeps disconnecting and I cannot access the VPN. This is urgent…" }
+```
+```json
+{
+  "success": true,
+  "data": { "category": "Network", "priority": "High", "assignedTeam": "Network Team", "confidence": 0.87 }
+}
+```
+
+- **Training:** [`Untitled14.ipynb`](thinkauto_ml_services/Untitled14.ipynb), using a balanced dataset of 149 to 177 examples per class ([`synthetic_tickets_1000.csv`](thinkauto_ml_services/synthetic_tickets_1000.csv)).
+- **Model choice:** a DistilBERT fine-tune was also prototyped in the notebook. The TF-IDF model is the one that ships because it is small, CPU-only and fast enough for a free-tier instance.
+- **Never blocks a ticket:** if the ML service is asleep or down, the ticket is still created, with category `Others` and a default priority ([`ticketRoutingService.js`](thinkauto_backend/services/ticketRoutingService.js)).
+
+### The assistant, built for production
+
+<table>
+<tr>
+<td width="62%"><img src="docs/screenshots/chatbot.webp" alt="ThinkAuto AI assistant answering how to raise a ticket, with numbered steps and headings" /></td>
+<td width="38%"><img src="docs/screenshots/mobile-chat.webp" alt="ThinkAuto AI assistant on a phone, full screen" /></td>
+</tr>
+</table>
+
+- **Grounded:** the system prompt holds the product's real workflows, so answers match how ThinkAuto actually works. It refuses off-topic questions and never asks for passwords or OTPs.
+- **Resilient:** if the primary model fails, the request is retried on a fallback model. Hidden `<think>` reasoning is stripped before a reply reaches the user.
+- **Safe and cheap:** the API key stays on the server, history is cleaned and capped at the last 10 messages, messages are limited to 1,000 characters, and **no conversation is stored**.
+- **Readable:** replies render as real headings, numbered steps and links through a small renderer that never injects HTML ([`ChatMarkdown.tsx`](thinkauto_frontend/src/components/ChatMarkdown.tsx)). The panel also has suggested questions, retry on failure, copy, expand, and a full-screen layout on mobile.
+
+<br />
+
+## 04 · Product tour
+
+Three roles, three workspaces. Admin pages refresh live every 10 seconds.
+
+**Employee:** raise a ticket in one sentence, then track it to resolution.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/employee-dashboard.webp" alt="Employee dashboard with ticket summary and recent tickets" /></td>
+<td width="50%"><img src="docs/screenshots/demo.webp" alt="Interactive 'How ThinkAuto works' walkthrough" /></td>
+</tr>
+<tr>
+<td align="center"><sub>Dashboard with live ticket status</sub></td>
+<td align="center"><sub>Built-in interactive walkthrough of both ticket flows</sub></td>
+</tr>
+</table>
+
+**Technician:** work only on tickets routed to you, and close them with proof.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/technician-dashboard.webp" alt="Technician dashboard with assigned tickets and SLA metrics" /></td>
+<td width="50%"><img src="docs/screenshots/otp-verify.webp" alt="OTP verification dialog to complete a ticket" /></td>
+</tr>
+<tr>
+<td align="center"><sub>Assigned work, SLA risk and performance</sub></td>
+<td align="center"><sub>A ticket closes only with the employee's OTP</sub></td>
+</tr>
+</table>
+
+**Admin:** the whole operation on one screen.
+
+<img src="docs/screenshots/admin-dashboard.webp" alt="Admin Command Center with ticket volume, resolution trend, categories and team performance" width="100%" />
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/analytics.webp" alt="Analytics with weekly volume and category breakdown" /></td>
+<td width="50%"><img src="docs/screenshots/sla-monitor.webp" alt="SLA Monitor with a live countdown for every active ticket" /></td>
+</tr>
+<tr>
+<td align="center"><sub>Analytics: volume, resolution rate, category mix</sub></td>
+<td align="center"><sub>SLA Monitor: live countdown with critical and warning levels</sub></td>
+</tr>
+</table>
+
+Admins can also reassign tickets, manage employees and technicians, and export CSV reports.
+
+<br />
+
+## 05 · Architecture
+
+Three independently deployed services, a managed database and two email channels.
 
 ```mermaid
 flowchart LR
-    A[Employee describes issue] --> B[AI finds category & priority]
-    B --> C[Assigned to least-busy technician<br/>in matching department]
-    C --> D[Emails: confirmation to employee,<br/>assignment to technician]
-    D --> E[Technician works on it<br/>In Progress / On Hold]
-    E --> F[Technician requests OTP<br/>OTP emailed to employee]
-    F --> G[Employee shares OTP,<br/>technician enters it]
-    G --> H[Ticket Resolved ✅]
+    U(["Employees · Technicians · Admins"]) -->|HTTPS| FE["React + TypeScript SPA<br/>Vercel"]
+    MAIL(["Employee email"]) -->|IMAP poll · 60s| BE
+    FE -->|REST · JWT| BE["Node.js + Express API<br/>Render"]
+    BE -->|POST /analyze| ML["Flask ML service<br/>TF-IDF + Logistic Regression<br/>Render"]
+    BE -->|chat completions| LLM["Groq LLM<br/>primary + fallback"]
+    BE <-->|Mongoose| DB[("MongoDB Atlas")]
+    BE -->|Brevo API / SMTP| OUT["Notifications<br/>confirmation · assignment · OTP"]
+
+    classDef ai fill:#f97316,stroke:#c2410c,color:#fff
+    classDef svc fill:#1f1712,stroke:#f97316,color:#f5ede6
+    class ML,LLM ai
+    class FE,BE,OUT svc
 ```
 
-**Ticket statuses**
+**Ticket lifecycle:** every path ends in a verified result. Nothing gets closed quietly.
 
-| Status | Meaning |
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "In Progress" as InProgress
+    state "On Hold" as OnHold
+    [*] --> Open : AI classifies and routes
+    Open --> InProgress : technician starts
+    InProgress --> OnHold : waiting on parts or access
+    OnHold --> InProgress
+    Open --> Resolved : employee OTP verified
+    InProgress --> Resolved : employee OTP verified
+    Open --> Unsolved : 24 h passed
+    InProgress --> Unsolved : 24 h passed
+    OnHold --> Unsolved : 24 h passed
+```
+
+<br />
+
+## 06 · Engineering decisions
+
+The choices I'd walk a reviewer through:
+
+1. **ML as a separate microservice.** Python owns the model and Node owns the business logic. Each scales and deploys on its own, and the backend [falls back gracefully](thinkauto_backend/services/ticketRoutingService.js) when the model is cold, so a ticket is never lost.
+2. **One pipeline, two entry points.** The web form and the [email listener](thinkauto_backend/services/emailTicketService.js) share the same `analyzeIssue` and `findLeastLoadedTechnician` functions, so both channels always behave the same way.
+3. **Load-aware routing, not round-robin.** Routing counts each technician's live Open and In Progress tickets. A regex-escaped, case-insensitive department match keeps data entry forgiving.
+4. **Proof of resolution.** A 6-digit OTP with a 15-minute expiry goes to the employee, so a technician can't mark work done without the requester confirming it.
+5. **SLA enforced on the server.** A [lifecycle service](thinkauto_backend/services/ticketLifecycleService.js) bulk-marks overdue tickets Unsolved and clears their pending OTPs whenever tickets are read or updated, with no cron job to break or babysit.
+6. **Email built for free-tier hosting.** Outgoing mail uses Brevo's HTTPS API because Render's free plan blocks SMTP. The IMAP listener has connection timeouts, handles Gmail's socket resets, and shuts itself down after 5 consecutive failures instead of crashing the API.
+7. **LLM that fails safely.** A [model fallback chain](thinkauto_backend/controllers/chatController.js), server-side keys, input validation, history cleaning and scope guardrails. Asking the assistant something off-topic gets a polite redirect, not a hallucination.
+8. **Security basics done right.** bcrypt-hashed passwords that are never returned by default, JWT sessions, [role-based middleware](thinkauto_backend/middleware/auth.js) on every protected route, a CORS allow-list, and role-guarded pages on the frontend.
+
+<br />
+
+## 07 · Tech stack
+
+| Layer | Built with |
 |---|---|
-| Open | Created and assigned, work not started |
-| In Progress | Technician is working on it |
-| On Hold | Waiting on something (parts, access, the employee) |
-| Resolved | Fixed and confirmed by the employee's OTP |
-| Unsolved | Not verified within 24 hours of creation |
+| **Frontend** | React 18 · TypeScript · Vite · Tailwind CSS · shadcn/ui (Radix) · Framer Motion · Recharts · React Router · TanStack Query |
+| **Backend** | Node.js 22 · Express · MongoDB + Mongoose · JWT · bcrypt · Nodemailer · imap-simple · mailparser |
+| **Machine learning** | Python · scikit-learn · Flask · Gunicorn · pandas (training) · DistilBERT (prototype) |
+| **Generative AI** | Groq API, with LLM failover |
+| **Infrastructure** | Vercel · Render (Blueprint in [`render.yaml`](render.yaml)) · MongoDB Atlas · Brevo · Gmail IMAP |
 
-Ticket numbers look like `TKT-000123`. The OTP is 6 digits and is valid for 15 minutes.
+<br />
 
----
+## 08 · Run it locally
 
-## User Roles
-
-| Role | How to get it | What they can do |
-|---|---|---|
-| **Employee** | Sign up and choose "Employee" | Raise tickets (panel or email), track them in My Tickets, use the AI chatbot, view ticket History, edit profile |
-| **Technician** | Sign up and choose "Technician", or created by an Admin | See assigned tickets, update status, request and enter the completion OTP, use the chatbot, set availability |
-| **Admin** | Created by the seed script (not available on the sign-up page) | See all tickets, reassign tickets, manage employees and technicians, view analytics, reports and SLA monitor, export data |
-
-> **Important for routing:** a technician's **Department** (set in their Profile, or by an Admin on the Technicians page) should match a ticket category — `Network`, `Hardware`, `Software`, `Access`, `Security`, `Gmail` or `Others`. If no technician matches, the ticket goes to any active technician.
-
-### Pages by role
-
-| Employee | Technician | Admin |
-|---|---|---|
-| Dashboard | Dashboard | Command Center (dashboard) |
-| Raise Ticket | Assigned Tickets | All Tickets |
-| My Tickets | Update Status | Assign Tickets |
-| History (ticket history) | History | Analytics |
-| Profile | Profile | Technicians |
-| | | Employees |
-| | | Reports |
-| | | SLA Monitor |
-| | | History · Settings · Profile |
-
----
-
-## Architecture
-
-ThinkAuto has three parts, each running as its own service:
-
-```
-                        ┌───────────────────────────┐
-   Browser  ──────────► │  Frontend (React)         │   Vercel
-                        └─────────────┬─────────────┘
-                                      │  REST API (JSON + JWT)
-                        ┌─────────────▼─────────────┐
-                        │  Backend (Node + Express) │   Render
-                        └──┬──────┬──────┬───────┬──┘
-                           │      │      │       │
-          ┌────────────────▼┐  ┌──▼────┐ │   ┌───▼─────────────┐
-          │ ML Service      │  │MongoDB│ │   │ Groq AI         │
-          │ (Python, Flask) │  │ Atlas │ │   │ (chatbot)       │
-          │ Render          │  └───────┘ │   └─────────────────┘
-          └─────────────────┘            │
-                              ┌──────────▼──────────┐
-                              │ Email               │
-                              │ Gmail IMAP (in)     │
-                              │ Brevo / SMTP (out)  │
-                              └─────────────────────┘
-```
-
-| Part | Folder | Job |
-|---|---|---|
-| **Frontend** | `thinkauto_frontend` | Website: home page, sign-in, dashboards, chatbot |
-| **Backend** | `thinkauto_backend` | Accounts, tickets, routing, SLA rules, emails, email-to-ticket listener, chatbot proxy |
-| **ML Service** | `ml_services` | Predicts ticket category and priority from the issue text |
-| **Database** | MongoDB Atlas | Stores users and tickets |
-
-**The AI model:** a TF-IDF + Logistic Regression classifier (scikit-learn) trained on 1,000 sample IT tickets (`synthetic_tickets_1000.csv`, training notebook `Untitled14.ipynb`). It predicts one of six categories; priority comes from keyword rules. If the ML service is unreachable, tickets are still created with category `Others` and a keyword-based priority.
-
----
-
-## Tech Stack
-
-| Layer | Technologies |
-|---|---|
-| Frontend | React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui, Framer Motion, React Router, TanStack Query, Recharts |
-| Backend | Node.js 22, Express, Mongoose, JWT, bcryptjs, Nodemailer, imap-simple, mailparser |
-| ML Service | Python 3.13, Flask, scikit-learn 1.6.1, Gunicorn |
-| Database | MongoDB Atlas |
-| AI Chatbot | Groq API |
-| Email | Gmail (IMAP for incoming tickets), Brevo API or Gmail SMTP (outgoing) |
-| Hosting | Vercel (frontend), Render (backend + ML service) |
-
----
-
-## Project Structure
-
-```
-AI_SMARTHELPDESK/
-├── thinkauto_frontend/          # React website
-│   ├── src/
-│   │   ├── pages/               # One file per screen (dashboards, tickets, login…)
-│   │   ├── components/          # Shared UI: layout, chatbot, demo walkthrough, shadcn/ui
-│   │   ├── contexts/            # Logged-in user state
-│   │   ├── lib/api.ts           # All calls to the backend
-│   │   └── App.tsx              # Routes and role protection
-│   ├── vercel.json              # Vercel build + page-refresh rewrite
-│   └── .env.example
-│
-├── thinkauto_backend/           # Node.js API
-│   ├── server.js                # Entry point, CORS, starts email listener
-│   ├── config/database.js       # MongoDB connection
-│   ├── models/                  # User, Ticket
-│   ├── controllers/             # Auth, tickets, users, chatbot logic
-│   ├── routes/                  # API endpoints
-│   ├── middleware/auth.js       # JWT check + role permissions
-│   ├── services/
-│   │   ├── emailService.js          # Sends emails (Brevo or SMTP)
-│   │   ├── emailTicketService.js    # Reads inbox, turns emails into tickets
-│   │   ├── ticketRoutingService.js  # AI analysis + least-busy technician (shared by portal & email)
-│   │   └── ticketLifecycleService.js# 24-hour SLA enforcement
-│   ├── utils/
-│   │   ├── ticketStatus.js          # Status list and SLA rules
-│   │   └── frontendUrl.js           # Website URL(s) for CORS and email links
-│   ├── scripts/seedAdmin.js     # Creates the admin account
-│   └── .env.example
-│
-├── ml_services/                 # Python ML API
-│   ├── app.py                   # /health and /analyze endpoints
-│   ├── domain_model.pkl         # Trained model
-│   ├── synthetic_tickets_1000.csv
-│   ├── Untitled14.ipynb         # Model training notebook
-│   └── requirements.txt
-│
-├── render.yaml                  # One-click Render setup for both backends
-└── README.md
-```
-
----
-
-## Run Locally
-
-### Requirements
-
-- **Node.js 22** and npm
-- **Python 3.13**
-- A **MongoDB Atlas** database (free tier is fine)
-- A **Groq API key** (free at console.groq.com) for the chatbot
-- A **Gmail account** with IMAP enabled and an **App Password** (Google Account → Security → 2-Step Verification → App passwords)
-
-### 1. ML Service — port 5001
+You need Node.js 22, Python 3.13, a MongoDB Atlas database and a Groq API key. Email features also need a Gmail account with an App Password.
 
 ```bash
-cd ml_services
-python -m venv .venv
-.venv\Scripts\activate          # Windows
-# source .venv/bin/activate     # macOS / Linux
+# 1 · ML service → http://localhost:5001/health
+cd thinkauto_ml_services
+python -m venv .venv && .venv\Scripts\activate      # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 python app.py
-```
 
-Check: open http://localhost:5001/health → `"model_loaded": true`
-
-### 2. Backend — port 5000
-
-```bash
+# 2 · Backend → http://localhost:5000/api/health
 cd thinkauto_backend
 npm install
-cp .env.example .env            # then fill in your values (see below)
-npm run seed                    # creates the admin account (first time only)
+cp .env.example .env        # fill in the values below
+npm run seed                # creates the admin account (first run only)
 npm run dev
-```
 
-Check: open http://localhost:5000/api/health → `"success": true`
-
-### 3. Frontend — port 8081
-
-```bash
+# 3 · Frontend → http://localhost:8081
 cd thinkauto_frontend
 npm install
-cp .env.example .env.local      # VITE_API_URL=http://localhost:5000/api
+cp .env.example .env.local  # VITE_API_URL=http://localhost:5000/api
 npm run dev
 ```
 
-Open http://localhost:8081
+**Try it:** sign up one Employee and one Technician, and set the technician's Department to `Network` in Profile. As the employee, raise *"My laptop can't connect to the office WiFi"*. Then, as the technician, open **Update Status**, request the OTP, and enter it to resolve the ticket.
 
-### 4. Try it
+<details>
+<summary><b>Environment variables</b></summary>
 
-1. Sign up one **Employee** and one **Technician** (set the technician's Department in Profile, e.g. `Network`).
-2. As the Employee, raise a ticket like *"My laptop can't connect to the office WiFi"*.
-3. Check the emails, then as the Technician open **Update Status**, request the OTP, and enter it to resolve the ticket.
-4. Sign in with the admin email/password from `.env` to see everything.
+<br />
 
----
+**Backend:** `thinkauto_backend/.env`
 
-## Environment Variables
-
-### Backend — `thinkauto_backend/.env`
-
-| Variable | Required | Description | Example |
-|---|---|---|---|
-| `PORT` | Local only | Server port (Render sets it automatically) | `5000` |
-| `NODE_ENV` | Yes | `development` or `production` | `production` |
-| `MONGODB_URI` | Yes | MongoDB Atlas connection string | `mongodb+srv://…/thinkauto` |
-| `JWT_SECRET` | Yes | Long random string for login tokens | — |
-| `JWT_EXPIRE` | Yes | How long a login lasts | `7d` |
-| `FRONTEND_URL` | Yes | Website URL(s), comma-separated, no trailing slash. Used for CORS and email links | `https://thinkauto.vercel.app` |
-| `ML_SERVICE_URL` | Yes | ML service URL, no trailing slash | `http://localhost:5001` |
-| `GROQ_API_KEY` | Yes | Key for the AI chatbot | — |
-| `BREVO_API_KEY` | Recommended | Sends email through Brevo. When set, it replaces SMTP | — |
-| `EMAIL_FROM` | With Brevo | Sender address (must be verified in Brevo) | `freeuse1606@gmail.com` |
-| `EMAIL_HOST` / `EMAIL_PORT` / `EMAIL_SECURE` | Without Brevo | SMTP server | `smtp.gmail.com` / `587` / `false` |
-| `EMAIL_USER` / `EMAIL_PASS` | Without Brevo | SMTP login (Gmail App Password) | — |
-| `IMAP_HOST` / `IMAP_PORT` / `IMAP_TLS` | For email tickets | Inbox server | `imap.gmail.com` / `993` / `true` |
-| `IMAP_USER` / `IMAP_PASS` | For email tickets | Inbox login (Gmail App Password) | `freeuse1606@gmail.com` |
-| `IMAP_CHECK_INTERVAL` | Optional | How often to check the inbox (ms) | `60000` |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | For seeding | Admin account created by `npm run seed` | — |
-
-### Frontend — `thinkauto_frontend/.env.local`
-
-| Variable | Description | Example |
-|---|---|---|
-| `VITE_API_URL` | Backend API URL (ends with `/api`) | `http://localhost:5000/api` |
-
-### ML Service
-
-| Variable | Description | Example |
-|---|---|---|
-| `PORT` | Port (Render sets it; local default is 5001) | `5001` |
-| `PYTHON_VERSION` | Render only | `3.13.0` |
-
-> Never commit `.env` files — they are already listed in `.gitignore`.
-
----
-
-## API Reference
-
-Base URL: `http://localhost:5000/api` (local) or `https://<backend>.onrender.com/api` (live).
-All endpoints except sign-up, login and health need the header `Authorization: Bearer <token>`.
-
-### Auth — `/api/auth`
-
-| Method | Endpoint | Who | Description |
-|---|---|---|---|
-| POST | `/signup` | Anyone | Create an Employee or Technician account |
-| POST | `/login` | Anyone | Log in and receive a token |
-| GET | `/me` | Logged in | Current user's details |
-| POST | `/logout` | Logged in | Log out |
-| PUT | `/profile` | Logged in | Update username, name, phone, department |
-| PUT | `/change-password` | Logged in | Change password |
-| PUT | `/availability` | Logged in | Set technician availability |
-| DELETE | `/account` | Logged in | Delete own account (not for admins) |
-
-### Tickets — `/api/tickets`
-
-| Method | Endpoint | Who | Description |
-|---|---|---|---|
-| GET | `/` | Logged in | List tickets (employees see their own, technicians see assigned and unassigned, admins see all) |
-| POST | `/` | Logged in | Create a ticket — AI classifies and routes it |
-| GET | `/stats` | Admin | Ticket statistics |
-| GET | `/:id` | Logged in | One ticket |
-| PUT | `/:id` | Technician, Admin | Update a ticket (e.g. status) |
-| POST | `/:id/comments` | Logged in | Add a comment |
-| PUT | `/:id/assign` | Admin | Assign to a technician |
-| POST | `/:id/request-verification` | Technician, Admin | Email the completion OTP to the employee |
-| POST | `/:id/verify-completion` | Logged in | Submit the OTP to mark the ticket Resolved |
-
-### Users — `/api/users`
-
-| Method | Endpoint | Who | Description |
-|---|---|---|---|
-| GET | `/technicians` | Admin, Technician | List technicians |
-| GET | `/stats` | Admin | User statistics |
-| GET / POST | `/` | Admin | List users / create a user |
-| GET / PUT / DELETE | `/:id` | Admin | View / update / delete a user |
-
-### Chatbot — `/api/chat`
-
-| Method | Endpoint | Who | Description |
-|---|---|---|---|
-| POST | `/message` | Anyone | Send a message to the AI assistant |
-
-### Other
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/api/health` | Backend health check |
-| GET | `<ML_SERVICE_URL>/health` | ML service health check |
-| POST | `<ML_SERVICE_URL>/analyze` | Body `{"issue": "text"}` → category, priority, team, confidence |
-
----
-
-## Deployment
-
-| Part | Host | Plan |
-|---|---|---|
-| Frontend | Vercel | Hobby (free) |
-| Backend | Render Web Service | Free |
-| ML Service | Render Web Service | Free |
-| Database | MongoDB Atlas | M0 (free) |
-
-**Before you start:** push the repo to GitHub, and in MongoDB Atlas → Network Access allow `0.0.0.0/0`.
-
-Deploy in this order — each step needs the URL from the previous one.
-
-### 1. ML Service → Render
-
-Render → **New → Web Service** → connect the repo.
-
-| Setting | Value |
+| Variable | Purpose |
 |---|---|
-| Root Directory | `ml_services` |
-| Runtime | Python 3 |
-| Build Command | `pip install -r requirements.txt` |
-| Start Command | `gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --timeout 120` |
-| Environment | `PYTHON_VERSION` = `3.13.0` |
+| `MONGODB_URI` | MongoDB Atlas connection string |
+| `JWT_SECRET` · `JWT_EXPIRE` | Token signing secret and lifetime (e.g. `7d`) |
+| `FRONTEND_URL` | Site URL(s), comma-separated with no trailing slash. Used for CORS and email links |
+| `ML_SERVICE_URL` | ML service base URL, e.g. `http://localhost:5001` |
+| `GROQ_API_KEY` | Key for the AI assistant |
+| `BREVO_API_KEY` · `EMAIL_FROM` | Outgoing email over HTTPS. Takes priority over SMTP when set |
+| `EMAIL_HOST` · `EMAIL_PORT` · `EMAIL_SECURE` · `EMAIL_USER` · `EMAIL_PASS` | Outgoing email over SMTP (Gmail App Password) |
+| `IMAP_HOST` · `IMAP_PORT` · `IMAP_TLS` · `IMAP_USER` · `IMAP_PASS` | Inbox that is turned into tickets |
+| `IMAP_CHECK_INTERVAL` | Inbox poll interval in ms (default `60000`) |
+| `ADMIN_EMAIL` · `ADMIN_PASSWORD` | Admin account created by `npm run seed` |
+| `NODE_ENV` · `PORT` | `production` on Render. Render sets `PORT` itself |
 
-Check `https://<ml-service>.onrender.com/health` shows `"model_loaded": true`.
+**Frontend:** `thinkauto_frontend/.env.local`
 
-### 2. Backend → Render
-
-Render → **New → Web Service** → same repo, same region.
-
-| Setting | Value |
+| Variable | Purpose |
 |---|---|
-| Root Directory | `thinkauto_backend` |
-| Runtime | Node |
-| Build Command | `npm install` |
-| Start Command | `npm start` |
-| Environment | Every variable from your `.env` (except `PORT`), with `NODE_ENV=production` and `ML_SERVICE_URL=https://<ml-service>.onrender.com` |
+| `VITE_API_URL` | Backend base URL ending in `/api`. It is built into the bundle, so redeploy after changing it |
 
-Check `https://<backend>.onrender.com/api/health`. The logs should show *MongoDB Connected*, *Email service is ready* and *Email listener started*.
+</details>
 
-> Shortcut: **New → Blueprint** with the included `render.yaml` creates both services at once and asks for the secret values.
+<details>
+<summary><b>Deploying (Vercel + Render)</b></summary>
 
-### 3. Frontend → Vercel
+<br />
 
-Vercel → **Add New → Project** → import the repo.
+1. **Render → New → Blueprint** and select this repo. [`render.yaml`](render.yaml) creates the ML service and the backend and asks for each secret.
+2. Check `https://<ml-service>.onrender.com/health` returns `"model_loaded": true`, then set the backend's `ML_SERVICE_URL` to that address.
+3. **Vercel → New Project**, with Root Directory `thinkauto_frontend` and `VITE_API_URL=https://<backend>.onrender.com/api`.
+4. Set the backend's `FRONTEND_URL` to the Vercel URL.
+5. Optional: ping `/api/health` every 10 minutes (UptimeRobot or cron-job.org) so the free backend and its email listener stay awake.
 
-| Setting | Value |
+In MongoDB Atlas → Network Access, allow `0.0.0.0/0` so Render can connect.
+
+</details>
+
+<details>
+<summary><b>API reference</b></summary>
+
+<br />
+
+All routes are under `/api`. Every route except sign-up, login, health and chat needs `Authorization: Bearer <token>`.
+
+| Area | Endpoints |
 |---|---|
-| Root Directory | `thinkauto_frontend` |
-| Environment | `VITE_API_URL` = `https://<backend>.onrender.com/api` |
+| **Auth** | `POST /auth/signup` · `POST /auth/login` · `GET /auth/me` · `POST /auth/logout` · `PUT /auth/profile` · `PUT /auth/change-password` · `PUT /auth/availability` · `DELETE /auth/account` |
+| **Tickets** | `GET /tickets` (scoped by role) · `POST /tickets` (AI classifies and routes) · `GET /tickets/:id` · `PUT /tickets/:id` · `POST /tickets/:id/comments` · `PUT /tickets/:id/assign` (admin) · `GET /tickets/stats` (admin) |
+| **Verification** | `POST /tickets/:id/request-verification` (emails the OTP) · `POST /tickets/:id/verify-completion` |
+| **Users** | `GET /users/technicians` · `GET /users/stats` · `GET POST /users` · `GET PUT DELETE /users/:id` (admin) |
+| **Assistant** | `POST /chat/message` (public, stateless) |
+| **Health** | `GET /health` (backend) · `GET /health` and `POST /analyze` (ML service) |
 
-After it deploys, go back to Render and set the backend's **`FRONTEND_URL`** to your Vercel URL.
+</details>
 
-### 4. Keep the backend awake
+<details>
+<summary><b>Project structure</b></summary>
 
-Render's free plan sleeps a service after 15 minutes without visits, which also pauses email-to-ticket. Add a free monitor on **UptimeRobot** or **cron-job.org** that opens `https://<backend>.onrender.com/api/health` every 10 minutes.
+<br />
 
-Don't ping the ML service — the free plan has ~750 hours/month, enough for one always-on service. The ML service wakes on the first ticket (30–60 seconds); open its `/health` URL before a demo.
+```text
+thinkauto_frontend/        React + TypeScript SPA
+  src/pages/               one screen per file, for each of the three roles
+  src/components/          layout, AI assistant, Markdown renderer, demo walkthrough, shadcn/ui
+  src/lib/                 API client, metrics and status helpers
+thinkauto_backend/         Express API
+  controllers/             auth, tickets, users, AI assistant
+  services/                routing, SLA lifecycle, email out, email-to-ticket
+  middleware/auth.js       JWT and role-based access
+  models/                  User, Ticket
+thinkauto_ml_services/     Flask classifier service, trained model, dataset, training notebook
+render.yaml                one-click Render Blueprint
+```
 
-### 5. Final check
+</details>
 
-1. Sign up as an Employee and a Technician.
-2. Raise a ticket from the panel → confirmation and assignment emails arrive.
-3. Email `freeuse1606@gmail.com` with subject `ThinkAuto - test issue` → ticket appears within about a minute.
-4. Request the OTP as the technician, enter it → ticket becomes Resolved.
+<details>
+<summary><b>Troubleshooting</b></summary>
 
----
+<br />
 
-## Troubleshooting
-
-| Problem | Solution |
+| Symptom | Fix |
 |---|---|
-| CORS error in the browser | `FRONTEND_URL` on the backend must exactly match the website URL (https, no trailing slash) |
-| Website calls `localhost:5000` after deploying | Add `VITE_API_URL` in Vercel and redeploy (it is built into the site) |
-| 404 when refreshing a page on Vercel | Root Directory must be `thinkauto_frontend` so `vercel.json` is used |
-| First request takes ~50 seconds | The Render service was asleep — normal on the free plan |
-| No emails arrive | Check `BREVO_API_KEY` and that the sender is verified in Brevo; look in spam |
-| Email didn't become a ticket | Sender must be a registered **Employee**, subject must contain `ThinkAuto`, and `IMAP_PASS` must be a Gmail App Password |
-| Every ticket goes to the same technician or category is `Others` | Set technicians' Department to a category name; check the ML service `/health` |
-| ML `/health` shows `model_loaded: false` | `scikit-learn` must be version `1.6.1` (the model was trained with it) |
-| Backend stops at start with a MongoDB error | Check `MONGODB_URI` and Atlas Network Access (`0.0.0.0/0`) |
-| Can't log in as admin | Run `npm run seed` in `thinkauto_backend` with `ADMIN_EMAIL` / `ADMIN_PASSWORD` set |
+| CORS error | `FRONTEND_URL` must exactly match the site URL (https, no trailing slash) |
+| The deployed site calls `localhost` | Set `VITE_API_URL` in Vercel and redeploy |
+| First request takes about 50 s | A free Render service was asleep. This is expected |
+| Every ticket is categorised `Others` | The ML service is down or asleep. Check its `/health` |
+| `model_loaded: false` | Install `scikit-learn==1.6.1`, the version the model was trained with |
+| An email didn't become a ticket | The sender must be a registered employee, the subject must contain `ThinkAuto`, and `IMAP_PASS` must be an App Password |
+
+</details>
+
+<br />
+
+<div align="center">
+<sub>Designed and built by <b>Kaviyasudhan</b> · <a href="https://github.com/kaviyasudhanc0404-source">GitHub</a> · <a href="https://thinkauto-helpdesk.vercel.app/">Live demo</a></sub>
+</div>
